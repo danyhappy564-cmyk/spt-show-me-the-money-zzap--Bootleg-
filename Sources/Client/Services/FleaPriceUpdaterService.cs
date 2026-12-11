@@ -1,80 +1,44 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Net.Http;
-using System.Threading;
+using System.Text.Json;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
-using SPT.Common.Http;
+using SPTushonka.Common.Http;
 using SwiftXP.SPT.Common.ConfigurationManager;
 using SwiftXP.SPT.Common.EFT;
 using SwiftXP.SPT.Common.Loggers;
 using SwiftXP.SPT.ShowMeTheMoney.Client.Contexts.Holders;
 using SwiftXP.SPT.ShowMeTheMoney.Client.Data.Holders;
+using UnityEngine;
 
 namespace SwiftXP.SPT.ShowMeTheMoney.Client.Services;
 
 public class FleaPriceUpdaterService(ISimpleSptLogger simpleSptLogger)
 {
-    public async Task ContinuouslyUpdateFleaPricesAsync(CancellationToken cancellationToken)
+    private const float CheckIntervalSeconds = 30f;
+
+    private float _nextCheck;
+
+    private volatile bool _forceUpdate;
+
+    private volatile bool _isRunning;
+
+    /// <summary>
+    /// Called once per frame. Whether an update is due depends on game state, which may only be read on the
+    /// game's own thread; the download and the parsing run in the background.
+    /// </summary>
+    public void Update()
     {
-        TimeSpan interval = TimeSpan.FromSeconds(30);
-        JsonSerializer serializer = new();
+        if (_isRunning || (!_forceUpdate && Time.realtimeSinceStartup < _nextCheck))
+            return;
 
-        while (!cancellationToken.IsCancellationRequested)
-        {
-            try
-            {
-                if (_forceUpdate ||
-                    ((!EFTHelper.IsInRaid || PluginContextHolder.Current!.Configuration!.UpdateDuringRaid.IsEnabled())
-                        && (FleaPriceDataHolder.Current == null
-                            || (DateTimeOffset.UtcNow - FleaPriceDataHolder.Current.Timestamp).TotalMinutes >= PluginContextHolder.Current!.Configuration!.UpdateInterval.GetValue())))
-                {
-                    _forceUpdate = false;
+        _nextCheck = Time.realtimeSinceStartup + CheckIntervalSeconds;
 
-                    using HttpRequestMessage requestMessage =
-                        RequestHandler.HttpClient.CreateNewHttpRequest(HttpMethod.Get, Constants.RemotePathToGetFleaPrices);
+        if (!_forceUpdate && !IsUpdateDue())
+            return;
 
-                    using HttpResponseMessage response = await RequestHandler.HttpClient.HttpClient.SendAsync(requestMessage, cancellationToken);
-                    response.EnsureSuccessStatusCode();
-
-                    if (cancellationToken.IsCancellationRequested)
-                        break;
-
-                    using Stream contentStream = await response.Content.ReadAsStreamAsync();
-                    using StreamReader streamReader = new(contentStream);
-
-                    using JsonTextReader jsonTextReader = new(streamReader);
-                    jsonTextReader.FloatParseHandling = FloatParseHandling.Double;
-
-                    Dictionary<string, double>? fleaPrices = await Task.Run(() =>
-                    {
-                        return serializer.Deserialize<Dictionary<string, double>>(jsonTextReader);
-                    });
-
-                    if (cancellationToken.IsCancellationRequested)
-                        break;
-
-                    if (fleaPrices != null)
-                        FleaPriceDataHolder.UpdateData(fleaPrices);
-                }
-
-                if (cancellationToken.IsCancellationRequested)
-                    break;
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
-            catch (Exception ex)
-            {
-                simpleSptLogger.LogException(ex);
-            }
-            finally
-            {
-                await Task.Delay(interval, cancellationToken);
-            }
-        }
+        _forceUpdate = false;
+        _isRunning = true;
+        _ = Task.Run(DownloadFleaPricesAsync);
     }
 
     public void ForceUpdate()
@@ -82,5 +46,33 @@ public class FleaPriceUpdaterService(ISimpleSptLogger simpleSptLogger)
         _forceUpdate = true;
     }
 
-    private volatile bool _forceUpdate;
+    private static bool IsUpdateDue()
+    {
+        if (EFTHelper.IsInRaid && !PluginContextHolder.Current!.Configuration!.UpdateDuringRaid.IsEnabled())
+            return false;
+
+        return FleaPriceDataHolder.Current == null
+            || (DateTime.UtcNow - FleaPriceDataHolder.Current.Timestamp).TotalMinutes
+                >= PluginContextHolder.Current!.Configuration!.UpdateInterval.GetValue();
+    }
+
+    private async Task DownloadFleaPricesAsync()
+    {
+        try
+        {
+            byte[] json = await RequestHandler.HttpClient.GetAsync(Constants.RemotePathToGetFleaPrices);
+            Dictionary<string, double>? fleaPrices = JsonSerializer.Deserialize<Dictionary<string, double>>(json);
+
+            if (fleaPrices != null)
+                FleaPriceDataHolder.UpdateData(fleaPrices);
+        }
+        catch (Exception ex)
+        {
+            simpleSptLogger.LogException(ex);
+        }
+        finally
+        {
+            _isRunning = false;
+        }
+    }
 }

@@ -1,6 +1,5 @@
 using EFT.UI.DragAndDrop;
 using HarmonyLib;
-using SPT.Reflection.Patching;
 using SwiftXP.SPT.ShowMeTheMoney.Client.Contexts.Holders;
 using System.Reflection;
 using UnityEngine.EventSystems;
@@ -13,7 +12,7 @@ public class GridItemOnPointerEnterPatch : ModulePatch
         AccessTools.FirstMethod(typeof(GridItemView), x => x.Name == nameof(GridItemView.OnPointerEnter));
 
     [PatchPrefix]
-    static void PatchPrefix(GridItemView __instance, PointerEventData eventData)
+    static void PatchPrefix(GridItemView __instance)
     {
         PluginContextHolder.SetHoveredItem(__instance?.Item);
     }

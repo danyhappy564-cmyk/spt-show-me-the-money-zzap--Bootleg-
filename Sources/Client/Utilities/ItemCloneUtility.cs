@@ -1,27 +1,18 @@
-using EFT;
 using EFT.InventoryLogic;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 
 namespace SwiftXP.SPT.ShowMeTheMoney.Client.Utilities;
 
 public static class ItemCloneUtility
 {
-    public static T CloneForPricing<T>(this T item, bool stripChildSlots = false) where T : Item
+    /// <summary>A throwaway copy used only to ask for a price - it never reaches the profile.</summary>
+    public static Item CloneForPricing(this Item item, bool stripChildSlots = false)
     {
-        T clone = item.CloneItem(TemporaryIdGenerator.Instance);
-        if (stripChildSlots && clone is CompoundItem compoundItem)
-            compoundItem.Slots = [];
+        // Always cloned as Item: the game then builds the real class itself, and no other generic version has to exist.
+        Item clone = item.CloneItem<Item>(null);
+        if (stripChildSlots && Il2.Is(clone, out CompoundItem compoundItem))
+            compoundItem.Slots = new Il2CppReferenceArray<Slot>(0);
 
         return clone;
-    }
-
-    private sealed class TemporaryIdGenerator : IDatabaseIdGenerator
-    {
-        public static readonly TemporaryIdGenerator Instance = new();
-
-        public MongoID NextId => MongoID.Generate();
-
-        public void RollBack()
-        {
-        }
     }
 }

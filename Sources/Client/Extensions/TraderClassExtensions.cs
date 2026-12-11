@@ -10,19 +10,15 @@ namespace SwiftXP.SPT.ShowMeTheMoney.Client.Extensions;
 
 public static class TraderClassExtensions
 {
-    private static readonly FieldInfo s_supplyDataField =
-        typeof(Trader).GetField("_supplyData", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-
-    public static SupplyData? GetSupplyData(this Trader trader) =>
-        s_supplyDataField?.GetValue(trader) as SupplyData;
+    public static SupplyData? GetSupplyData(this Trader trader) => trader._supplyData;
 
     public static async void UpdateSupplyData(this Trader trader)
     {
         try
         {
-            if (s_supplyDataField?.GetValue(trader) is null)
+            if (trader._supplyData == null)
             {
-                Result<SupplyData> result = await SptSession.Session.GetSupplyData(trader.Id);
+                Result<SupplyData> result = await SptSession.Session.GetSupplyData(trader.Id).AsManaged();
                 if (result.Failed)
                 {
                     PluginContextHolder.Current.SptLogger?
@@ -31,7 +27,7 @@ public static class TraderClassExtensions
                     return;
                 }
 
-                s_supplyDataField?.SetValue(trader, result.Value);
+                trader._supplyData = result.Value;
             }
         }
         catch (Exception exception)

@@ -10,20 +10,20 @@ public static class ItemQualityUtility
     {
         double result = 1d;
 
-        if (item is Meds medsItem)
+        if (Il2.Is(item, out Meds medsItem))
         {
             MedKitComponent? medKitComponent = medsItem.GetItemComponent<MedKitComponent>();
             result = medKitComponent?.RelativeValue ?? 1d;
         }
-        else if (IsRepairable(item, out RepairableComponent repairableComponent) && !item.TryGetItemComponent(out ArmorHolderComponent _))
+        else if (IsRepairable(item, out RepairableComponent repairableComponent) && item.GetItemComponent<ArmorHolderComponent>() == null)
         {
             result = GetRepairableItemQualityValue(repairableComponent);
         }
-        else if (item.TryGetItemComponent(out ArmorHolderComponent armorHolderComponent) && armorHolderComponent.ArmorPlates.Any())
+        else if (item.GetItemComponent<ArmorHolderComponent>() is { } armorHolderComponent && armorHolderComponent.ArmorPlates.ToManagedList().Count > 0)
         {
             result = GetArmorHolderQualityValue(item, armorHolderComponent);
         }
-        else if (item is FoodDrink foodDrinkItem)
+        else if (Il2.Is(item, out FoodDrink foodDrinkItem))
         {
             FoodDrinkComponent? foodDrinkComponent = foodDrinkItem.GetItemComponent<FoodDrinkComponent>();
             result = foodDrinkComponent?.RelativeValue ?? 1d;
@@ -39,7 +39,7 @@ public static class ItemQualityUtility
         {
             result = resourceComponent.Value / resourceComponent.MaxResource;
         }
-        else if (item is RepairKit repairKitsItemClass)
+        else if (Il2.Is(item, out RepairKit repairKitsItemClass))
         {
             result = repairKitsItemClass.Resource / repairKitsItemClass.MaxRepairResource;
         }
@@ -96,13 +96,13 @@ public static class ItemQualityUtility
         double qualityModifier = 0d;
         double itemsWithQualityCount = 0d;
 
-        if (armorHolderComponent.MoveAbleArmorSlots.Any() || rootItem.GetItemComponent<HelmetComponent>() != null)
+        if (armorHolderComponent.MoveAbleArmorSlots.ToManagedList().Count > 0 || rootItem.GetItemComponent<HelmetComponent>() != null)
         {
             qualityModifier = 1d;
             itemsWithQualityCount++;
         }
 
-        foreach (ArmorPlate armorPlateItemClass in armorHolderComponent.ArmorPlates)
+        foreach (ArmorPlate armorPlateItemClass in armorHolderComponent.ArmorPlates.ToManagedList())
         {
             RepairableComponent repairableComponent = armorPlateItemClass.GetItemComponent<RepairableComponent>();
             if (repairableComponent != null)

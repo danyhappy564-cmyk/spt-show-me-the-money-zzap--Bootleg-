@@ -1,52 +1,43 @@
-﻿using BepInEx;
-using SwiftXP.SPT.ShowMeTheMoney.Client.Configuration;
+using System.Threading.Tasks;
+using BepInEx;
+using BepInEx.Unity.IL2CPP;
 using SwiftXP.SPT.Common.Loggers;
-using SPT.Reflection.Patching;
-using SwiftXP.SPT.ShowMeTheMoney.Client.Services;
-using System.Threading;
-using System;
-using SwiftXP.SPT.ShowMeTheMoney.Client.Patches;
-using SwiftXP.SPT.Common.ConfigurationManager;
+using SwiftXP.SPT.ShowMeTheMoney.Client.Configuration;
 using SwiftXP.SPT.ShowMeTheMoney.Client.Contexts.Holders;
+using SwiftXP.SPT.ShowMeTheMoney.Client.Patches;
+using SwiftXP.SPT.ShowMeTheMoney.Client.Services;
 
 namespace SwiftXP.SPT.ShowMeTheMoney.Client;
 
 [BepInPlugin("com.swiftxp.spt.showmethemoney", MyPluginInfo.PLUGIN_NAME, MyPluginInfo.PLUGIN_VERSION)]
-[BepInDependency("com.SPT.custom", "4.1.0")]
+[BepInDependency("com.sptushonka.custom")]
 [BepInDependency("com.fika.headless", BepInDependency.DependencyFlags.SoftDependency)]
 [BepInProcess("EscapeFromTarkov.exe")]
-public class Plugin : BaseUnityPlugin, IDisposable
+public class Plugin : BasePlugin
 {
+    private FleaPriceUpdaterService? _fleaPriceUpdaterService;
 
-    public static void EnableTooltipUpdatePatch()
-    {
-        s_tooltipUpdatePatch!.Enable();
-    }
-
-    public static void DisableTooltipUpdatePatch()
-    {
-        s_tooltipUpdatePatch!.Disable();
-    }
-
-    private void Awake()
+    public override void Load()
     {
         // Todo: Check if mod is running under fika headless.
 
         SimpleSptLogger simpleSptLogger = new(MyPluginInfo.PLUGIN_GUID, MyPluginInfo.PLUGIN_VERSION);
-        PluginConfiguration pluginConfiguration = new(Config, OnForceUpdate);
+        PluginConfiguration pluginConfiguration = new(Config, () => _fleaPriceUpdaterService?.ForceUpdate());
 
         PluginContextHolder.SetContextInstances(simpleSptLogger, pluginConfiguration);
 
-        _fleaPriceUpdaterCancellationTokenSource = new CancellationTokenSource();
-        _partialRagfairConfigServiceCancellationTokenSource = new CancellationTokenSource();
-
-        _ = new PartialRagfairConfigService(simpleSptLogger)
-            .GetPartialRagfairConfigAsync(_partialRagfairConfigServiceCancellationTokenSource.Token);
+        PartialRagfairConfigService partialRagfairConfigService = new(simpleSptLogger);
+        _ = Task.Run(partialRagfairConfigService.GetPartialRagfairConfigAsync);
 
         _fleaPriceUpdaterService = new FleaPriceUpdaterService(simpleSptLogger);
-        _ = _fleaPriceUpdaterService.ContinuouslyUpdateFleaPricesAsync(_fleaPriceUpdaterCancellationTokenSource.Token);
 
         EnablePatches();
+
+        PluginRunner.Start(this, update: () =>
+        {
+            _fleaPriceUpdaterService.Update();
+            FleaTaxToggleService.Update();
+        });
     }
 
     private static void EnablePatches()
@@ -62,55 +53,5 @@ public class Plugin : BaseUnityPlugin, IDisposable
         new InventoryScreenClosePatch().Enable();
 
         new SimpleTooltipShowPatch().Enable();
-
-        s_tooltipUpdatePatch = new TooltipUpdatePatch();
-
-        if (PluginContextHolder.Current.Configuration?.FleaTaxToggleMode.IsEnabled() ?? false)
-            EnableTooltipUpdatePatch();
     }
-
-    private void OnForceUpdate()
-    {
-        if (_fleaPriceUpdaterService != null)
-            _fleaPriceUpdaterService.ForceUpdate();
-    }
-
-    private void OnDestroy()
-    {
-        if (_fleaPriceUpdaterCancellationTokenSource != null)
-        {
-            _fleaPriceUpdaterCancellationTokenSource.Cancel();
-            _fleaPriceUpdaterCancellationTokenSource.Dispose();
-            _fleaPriceUpdaterCancellationTokenSource = null;
-        }
-
-        if (_partialRagfairConfigServiceCancellationTokenSource != null)
-        {
-            _partialRagfairConfigServiceCancellationTokenSource.Cancel();
-            _partialRagfairConfigServiceCancellationTokenSource.Dispose();
-            _partialRagfairConfigServiceCancellationTokenSource = null;
-        }
-    }
-
-    public void Dispose()
-    {
-        Dispose(true);
-        GC.SuppressFinalize(this);
-    }
-
-    protected virtual void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            OnDestroy();
-        }
-    }
-
-    private CancellationTokenSource? _fleaPriceUpdaterCancellationTokenSource;
-
-    private CancellationTokenSource? _partialRagfairConfigServiceCancellationTokenSource;
-
-    private FleaPriceUpdaterService? _fleaPriceUpdaterService;
-
-    private static ModulePatch? s_tooltipUpdatePatch;
 }

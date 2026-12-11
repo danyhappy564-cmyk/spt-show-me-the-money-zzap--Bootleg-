@@ -1,12 +1,11 @@
 using BepInEx.Configuration;
+using KeyboardShortcut = BepInEx.Unity.IL2CPP.Configuration.KeyboardShortcut;
 using SwiftXP.SPT.Common.ConfigurationManager;
 using SwiftXP.SPT.Common.Notifications;
 using UnityEngine;
 using System;
 using SwiftXP.SPT.ShowMeTheMoney.Client.Enums;
 using SwiftXP.SPT.ShowMeTheMoney.Client.Services;
-using System.Linq;
-using System.Collections.Generic;
 
 namespace SwiftXP.SPT.ShowMeTheMoney.Client.Configuration;
 
@@ -87,26 +86,17 @@ public class PluginConfiguration
             0
         );
 
-        TradersToIgnore.SettingChanged += (_, _) =>
-        {
-            List<string> tradersToIngore = [.. (TradersToIgnore.GetValue() ?? string.Empty)
-                .Trim()
-                .Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .Select(s => s.Trim())
-                .Where(s => s.Length > 0)];
-
-            TraderPriceService.Instance.TradersToIgnore = tradersToIngore;
-        };
-
-        FleaTaxToggleMode.SettingChanged += (_, _) =>
-        {
-            if (FleaTaxToggleMode.IsEnabled())
-                Plugin.EnableTooltipUpdatePatch();
-            else
-                Plugin.DisableTooltipUpdatePatch();
-        };
+        // Applied once at startup too - otherwise a saved list does nothing until it is edited again.
+        TradersToIgnore.SettingChanged += (_, _) => ApplyTradersToIgnore();
+        ApplyTradersToIgnore();
 
         configFile.SaveOnConfigSet = true;
+    }
+
+    private void ApplyTradersToIgnore()
+    {
+        TraderPriceService.Instance.TradersToIgnore = [.. (TradersToIgnore.GetValue() ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
     }
 
     #region Main settings 

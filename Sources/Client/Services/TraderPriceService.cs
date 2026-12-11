@@ -29,7 +29,7 @@ public class TraderPriceService
     private readonly struct TraderQuote
     {
         public TraderQuote(string? traderId, string traderName, int singleObjectPrice, int? totalPrice,
-            double? currencyCourse, MongoID? currencyId)
+            double? currencyCourse, string? currencyId)
         {
             TraderId = traderId;
             TraderName = traderName;
@@ -49,7 +49,7 @@ public class TraderPriceService
 
         public double? CurrencyCourse { get; }
 
-        public MongoID? CurrencyId { get; }
+        public string? CurrencyId { get; }
 
         public TradePrice ToTradePrice(TradeItem tradeItem) =>
             new(tradeItem, TraderId, TraderName, SingleObjectPrice, TotalPrice, CurrencyCourse, CurrencyId);
@@ -112,8 +112,6 @@ public class TraderPriceService
         {
             try
             {
-                // 4.1's Item.CloneItem needs an IDatabaseIdGenerator; CloneForPricing supplies a
-                // throwaway one, which is what this clone wants - it never reaches the profile.
                 singleItem = item.CloneForPricing();
                 singleItem.StackObjectsCount = 1;
             }
@@ -126,24 +124,24 @@ public class TraderPriceService
             }
         }
 
-        foreach (Trader trader in SptSession.Session.Traders)
+        foreach (Trader trader in SptSession.Session.Traders.ToManagedList())
         {
             if (!IsTraderAvailable(trader))
                 continue;
 
             if (!TryGetTraderUserItemPrice(trader, item, singleItem, isStacked,
-                    out Trader.ItemPrice? singleObjectPrice, out Trader.ItemPrice? totalPrice))
+                    out TraderItemPrice? singleObjectPrice, out TraderItemPrice? totalPrice))
             {
                 continue;
             }
 
             if (roublesOnly
-                && singleObjectPrice!.Value.CurrencyId.ToString() != SptConstants.CurrencyIds.Roubles)
+                && singleObjectPrice!.Value.CurrencyId != SptConstants.CurrencyIds.Roubles)
             {
                 continue;
             }
 
-            MongoID? currencyId = singleObjectPrice!.Value.CurrencyId;
+            string? currencyId = singleObjectPrice!.Value.CurrencyId;
 
             TraderQuote quote = new(
                 trader.Id,
@@ -170,23 +168,24 @@ public class TraderPriceService
         bool isAvailable = trader.Info.Available && !trader.Info.Disabled && trader.Info.Unlocked;
         bool isIgnored = TradersToIgnore.Any(
             x => x.Equals(trader.Id, StringComparison.OrdinalIgnoreCase)
-            || x.Equals(trader.LocalizedName, StringComparison.OrdinalIgnoreCase));
+            || x.Equals(trader.LocalizedName, StringComparison.OrdinalIgnoreCase)
+            || (EnglishNames.TryGetValue(x, out string? id) && id.Equals(trader.Id, StringComparison.OrdinalIgnoreCase)));
 
         return isAvailable && !isIgnored;
     }
 
     private static bool TryGetTraderUserItemPrice(Trader trader, Item item, Item singleItem, bool isStacked,
-        out Trader.ItemPrice? singleObjectPrice, out Trader.ItemPrice? totalPrice)
+        out TraderItemPrice? singleObjectPrice, out TraderItemPrice? totalPrice)
     {
         singleObjectPrice = null;
         totalPrice = null;
 
         try
         {
-            singleObjectPrice = trader.GetUserItemPrice(singleItem);
+            singleObjectPrice = GetUserItemPrice(trader, singleItem);
 
             // An unstacked item's total is its single price, so skip the duplicate lookup.
-            totalPrice = isStacked ? trader.GetUserItemPrice(item) : singleObjectPrice;
+            totalPrice = isStacked ? GetUserItemPrice(trader, item) : singleObjectPrice;
         }
         catch (Exception)
         {
@@ -197,18 +196,33 @@ public class TraderPriceService
         return singleObjectPrice is not null;
     }
 
-    private static double? GetCurrencyCourse(Trader trader, MongoID? currencyId)
+    /// <summary>Managed copy of the game's price struct, so nothing below holds on to a game object.</summary>
+    private readonly record struct TraderItemPrice(int Amount, string? CurrencyId);
+
+    private static TraderItemPrice? GetUserItemPrice(Trader trader, Item item)
     {
-        if (!currencyId.HasValue)
+        // The game logs an error for every request while the supply data is still on its way.
+        if (trader.GetSupplyData() == null)
             return null;
 
-        // 4.1 exposes the courses directly on the trader; GetSupplyData stays as the fallback.
-        if (trader.CurrencyCourses != null && trader.CurrencyCourses.TryGetValue(currencyId.Value.ToString(), out double course))
-            return course;
+        Il2CppSystem.Nullable<Trader.ItemPrice> price = trader.GetUserItemPrice(item);
+        if (price == null || !price.HasValue)
+            return null;
 
-        double? result = trader.GetSupplyData()?.CurrencyCourses[currencyId.Value];
+        Trader.ItemPrice value = price.Value;
 
-        return result ?? 1;
+        return new TraderItemPrice(value.Amount, value.CurrencyId.ToMongoId()?.ToString());
+    }
+
+    private static double? GetCurrencyCourse(Trader trader, string? currencyId)
+    {
+        if (currencyId is null)
+            return null;
+
+        // Read through the supply data: the trader's own CurrencyCourses property throws while that is missing.
+        var courses = trader.GetSupplyData()?.CurrencyCourses;
+
+        return courses != null && courses.TryGetValue(currencyId, out double course) ? course : 1;
     }
 
     public static TraderPriceService Instance => s_instance.Value;
@@ -228,4 +242,18 @@ public class TraderPriceService
     }
 
     private List<string> _tradersToIgnore = [];
+
+    // 게임 언어가 영어가 아니어도 설정에 영어 이름을 적을 수 있게 한다
+    private static readonly Dictionary<string, string> EnglishNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Prapor"] = "54cb50c76803fa8b248b4571",
+        ["Therapist"] = "54cb57776803fa99248b456e",
+        ["Fence"] = "579dc571d53a0658a154fbec",
+        ["Skier"] = "58330581ace78e27b8b10cee",
+        ["Peacekeeper"] = "5935c25fb3acc3127c3d8cd9",
+        ["Mechanic"] = "5a7c2eca46aef81a7ca2145d",
+        ["Ragman"] = "5ac3b934156ae10c4430e83c",
+        ["Jaeger"] = "5c0647fdd443bc2504c2d371",
+        ["Ref"] = "6617beeaa9cfa777ca915b7c",
+    };
 }

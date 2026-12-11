@@ -14,7 +14,7 @@ public class TradePrice
     private readonly bool _includeTaxInPrices;
 
     public TradePrice(TradeItem tradeItem, string? traderId, string traderName, int singleObjectPrice, int? totalPrice = null,
-        double? currencyCourse = null, MongoID? currencyId = null, double? singleObjectTax = null, double? totalTax = null,
+        double? currencyCourse = null, string? currencyId = null, double? singleObjectTax = null, double? totalTax = null,
         bool includeTaxInPrices = false)
     {
         _tradeItem = tradeItem;
@@ -133,14 +133,14 @@ public class TradePrice
 
     public double? CurrencyCourse { get; private set; }
 
-    public MongoID? CurrencyId { get; private set; }
+    public string? CurrencyId { get; private set; }
 
     public string CurrencySymbol
     {
         get
         {
-            if (CurrencyId.HasValue)
-                return CurrencyUtil.GetCurrencyCharById(CurrencyId.Value);
+            if (CurrencyId is not null)
+                return CurrencyUtil.GetCurrencyCharById(CurrencyId);
 
             return "₽";
         }

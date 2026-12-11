@@ -1,7 +1,6 @@
 using System.Reflection;
 using EFT.UI;
 using HarmonyLib;
-using SPT.Reflection.Patching;
 using SwiftXP.SPT.ShowMeTheMoney.Client.Contexts.Holders;
 
 namespace SwiftXP.SPT.ShowMeTheMoney.Client.Patches;
@@ -14,7 +13,7 @@ public class EditBuildScreenShowPatch : ModulePatch
     [PatchPostfix]
 #pragma warning disable CA1707 // Identifiers should not contain underscores
 
-    public static void PatchPostfix(EditBuildScreen __instance)
+    public static void PatchPostfix()
 #pragma warning restore CA1707 // Identifiers should not contain underscores
 
     {

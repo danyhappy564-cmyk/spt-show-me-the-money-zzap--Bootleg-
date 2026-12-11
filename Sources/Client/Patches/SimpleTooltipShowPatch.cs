@@ -2,7 +2,6 @@ using EFT;
 using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.Ragfair;
-using SPT.Reflection.Patching;
 using SwiftXP.SPT.ShowMeTheMoney.Client.Contexts;
 using System.Reflection;
 using UnityEngine;
@@ -32,7 +31,7 @@ public class SimpleTooltipShowPatch : ModulePatch
     [PatchPrefix]
 #pragma warning disable CA1707 // Identifiers should not contain underscores
 
-    public static void PatchPrefix(SimpleTooltip __instance, ref string text, Vector2? offset, ref float delay, float? maxWidth)
+    public static void PatchPrefix(SimpleTooltip __instance, ref string text, ref float delay)
 #pragma warning restore CA1707 // Identifiers should not contain underscores
     {
         try
@@ -71,7 +70,7 @@ public class SimpleTooltipShowPatch : ModulePatch
     {
         try
         {
-            if (Instance is not null && PatchIsActive)
+            if (Instance is not null && PatchIsActive && !string.IsNullOrEmpty(s_patchText))
             {
                 string? instanceText = GetTextOfInstance();
                 if (instanceText is not null)
@@ -168,10 +167,10 @@ public class SimpleTooltipShowPatch : ModulePatch
         {
             ShowTradeAndFleaPriceInformation(item, ref textToAppendToTooltip, out highestComparePrice);
 
-            if (PluginContextHolder.Current!.Configuration!.ShowWeaponModsPrice.IsEnabled() && item is Weapon weapon)
+            if (PluginContextHolder.Current!.Configuration!.ShowWeaponModsPrice.IsEnabled() && Il2.Is(item, out Weapon weapon))
                 ShowWeaponModsPriceInformation(weapon, ref textToAppendToTooltip);
 
-            if (PluginContextHolder.Current!.Configuration!.ShowArmorPlatesPrice.IsEnabled() && (item.GetItemComponent<ArmorHolderComponent>()?.MoveAbleArmorPlates?.Any() ?? false))
+            if (PluginContextHolder.Current!.Configuration!.ShowArmorPlatesPrice.IsEnabled() && item.GetItemComponent<ArmorHolderComponent>() is { } armorHolder && armorHolder.MoveAbleArmorPlates.ToManagedList().Count > 0)
                 ShowArmorPlatesPriceInformation(item, ref textToAppendToTooltip);
         }
 
@@ -226,9 +225,9 @@ public class SimpleTooltipShowPatch : ModulePatch
     {
         double modsPrice = 0d;
 
-        foreach (Mod mod in weapon.Mods)
+        foreach (Mod mod in weapon.Mods.ToManagedList())
         {
-            Mod clonedMod = mod.CloneForPricing(stripChildSlots: true);
+            Item clonedMod = mod.CloneForPricing(stripChildSlots: true);
 
             TradeItem modTradeItem = new(clonedMod);
 
@@ -273,9 +272,9 @@ public class SimpleTooltipShowPatch : ModulePatch
         double platesPrice = 0d;
 
         ArmorHolderComponent armorHolderComponent = armorItem.GetItemComponent<ArmorHolderComponent>();
-        foreach (ArmorPlate armorPlateItemClass in armorHolderComponent.MoveAbleArmorPlates)
+        foreach (ArmorPlate armorPlateItemClass in armorHolderComponent.MoveAbleArmorPlates.ToManagedList())
         {
-            ArmorPlate clonedPlate = armorPlateItemClass.CloneForPricing(stripChildSlots: true);
+            Item clonedPlate = armorPlateItemClass.CloneForPricing(stripChildSlots: true);
             TradeItem plateTradeItem = new(clonedPlate);
 
             bool modHasTraderPrice = false;
@@ -311,7 +310,7 @@ public class SimpleTooltipShowPatch : ModulePatch
         }
 
         if (platesPrice > 0)
-            textToAppendToTooltip.Append($"<br>{"67600929bd0a0549d70993f6 ShortName".Localized(null)}: {FormatPrice(platesPrice)}");
+            textToAppendToTooltip.Append($"<br>{"APCFilter/ArmorePlate".Localized(null)}: {FormatPrice(platesPrice)}");
     }
 
     private static void SetColorCoding(ref string text, string textToReplace, double? highestComparePrice)
@@ -320,7 +319,7 @@ public class SimpleTooltipShowPatch : ModulePatch
         {
             Item item = PluginContextHolder.Current.HoveredItem!;
             if (PluginContextHolder.Current!.Configuration!.UseCaliberPenetrationPower.IsEnabled()
-                && (item is AmmoBox || item is Ammo))
+                && (Il2.Is<AmmoBox>(item) || Il2.Is<Ammo>(item)))
             {
                 SetColorCodingForAmmunition(item, ref text, textToReplace);
             }
@@ -336,14 +335,14 @@ public class SimpleTooltipShowPatch : ModulePatch
         string? colorCoding = null;
 
         int? penetrationPower = null;
-        if (item is AmmoBox ammoBox)
+        if (Il2.Is(item, out AmmoBox ammoBox))
         {
-            Ammo? ammoItemClass = ammoBox.Cartridges.Items.First() as Ammo;
-            penetrationPower = ammoItemClass?.PenetrationPower;
+            Item? firstCartridge = ammoBox.Cartridges.Items.ToManagedList().FirstOrDefault();
+            penetrationPower = firstCartridge is null ? null : Il2.As<Ammo>(firstCartridge)?.PenetrationPower;
         }
-        else if (item is Ammo ammoItemClass)
+        else if (Il2.Is(item, out Ammo ammo))
         {
-            penetrationPower = ammoItemClass?.PenetrationPower;
+            penetrationPower = ammo.PenetrationPower;
         }
 
         if (penetrationPower is not null)
@@ -429,12 +428,7 @@ public class SimpleTooltipShowPatch : ModulePatch
 
     private static string? GetTextOfInstance()
     {
-        FieldInfo? fieldInfo = typeof(SimpleTooltip)
-            .GetField("_label", BindingFlags.NonPublic | BindingFlags.Instance);
-
-        TextMeshProUGUI? textMesh = fieldInfo?.GetValue(Instance) as TextMeshProUGUI;
-
-        return textMesh?.text ?? null;
+        return Instance?._label?.text;
     }
 
     private static void ShowPrice(TradeItem tradeItem, TradePrice tradePriceA, TradePrice? tradePriceB, StringBuilder text, bool isCombinedPrice = false)

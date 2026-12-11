@@ -1,7 +1,7 @@
 using System.Reflection;
+using EFT;
 using EFT.Trading;
 using HarmonyLib;
-using SPT.Reflection.Patching;
 using SwiftXP.SPT.ShowMeTheMoney.Client.Extensions;
 using SwiftXP.SPT.ShowMeTheMoney.Client.Services;
 
@@ -10,7 +10,7 @@ namespace SwiftXP.SPT.ShowMeTheMoney.Client.Patches;
 public class TraderClassPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod() =>
-        AccessTools.FirstConstructor(typeof(Trader), x => true);
+        AccessTools.Constructor(typeof(Trader), [typeof(ITradingSession), typeof(Profile.TraderInfo)]);
 
     [PatchPostfix]
 #pragma warning disable CA1707 // Identifiers should not contain underscores

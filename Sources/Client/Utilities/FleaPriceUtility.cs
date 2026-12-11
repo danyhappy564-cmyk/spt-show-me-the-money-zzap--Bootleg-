@@ -30,7 +30,7 @@ public static class FleaPriceUtility
                     double qualityModifier = ItemQualityUtility.GetItemQualityModifier(tradeItem.Item);
 
                     // Handle weapons
-                    if (tradeItem.Item is Weapon weapon)
+                    if (Il2.Is(tradeItem.Item, out Weapon weapon))
                     {
                         fleaPrice = GetWeaponPrice(weapon, fleaPrice);
                         isCombinedPrice = true;
@@ -64,7 +64,7 @@ public static class FleaPriceUtility
     {
         double totalWeaponPrice = staticWeaponPrice;
 
-        foreach (Mod mod in weapon.Mods)
+        foreach (Mod mod in weapon.Mods.ToManagedList())
         {
             if (FleaPriceDataHolder.Current?.Prices.TryGetValue(mod.TemplateId, out double fleaPrice) ?? false)
                 totalWeaponPrice += fleaPrice;
