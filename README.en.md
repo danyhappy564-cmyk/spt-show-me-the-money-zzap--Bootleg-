@@ -31,6 +31,8 @@ Hover over an item to see which trader pays the most for it and what it sells fo
 
 **Built for SPT 5.0**
 
+On SPT 4.1, use the [previous release (4.1(fix1))](https://github.com/danyhappy564-cmyk/spt-show-me-the-money-zzap--Bootleg-/releases/tag/4.1%28fix1%29). Its source is on the [`4.1` branch](https://github.com/danyhappy564-cmyk/spt-show-me-the-money-zzap--Bootleg-/tree/refs/heads/4.1).
+
 Original: [swiftxp-hub/spt-show-me-the-money](https://github.com/swiftxp-hub/spt-show-me-the-money)
 
 ## What it shows
